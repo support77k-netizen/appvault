@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MediaKind {
+  APK
+  ICON
+  SCREENSHOT
+}
+
+model App {
+  id                 String       @id @default(cuid())
+  slug               String       @unique @db.VarChar(100)
+  name               String       @db.VarChar(120)
+  tagline            String       @db.VarChar(180)
+  description        String       @db.Text
+  category           String       @db.VarChar(60)
+  version            String       @db.VarChar(40)
+  minAndroidVersion  String       @default("Android 8.0+") @db.VarChar(40)
+  fileSizeBytes      BigInt       @default(0)
+  packageName        String?      @unique @db.VarChar(180)
+  iconUrl            String       @db.Text
+  ratingAverage      Float        @default(0)
+  ratingCount        Int          @default(0)
+  downloads          BigInt       @default(0)
+  isFeatured         Boolean      @default(false)
+  isPublished        Boolean      @default(false)
+  apkMediaId         String?      @unique
+  apkMedia           Media?       @relation("AppApk", fields: [apkMediaId], references: [id], onDelete: SetNull)
+  screenshots        Screenshot[]
+  changelogs         Changelog[]
+  reviews            Review[]
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@index([isPublished, isFeatured])
+  @@index([category, isPublished])
+  @@index([createdAt])
+}
+
+model Media {
+  id               String     @id @default(cuid())
+  key              String     @unique @db.VarChar(512)
+  bucketName       String     @db.VarChar(180)
+  originalName     String     @db.VarChar(255)
+  kind             MediaKind
+  declaredMime     String     @db.VarChar(120)
+  detectedMime     String?    @db.VarChar(120)
+  expectedSize     BigInt
+  actualSize       BigInt?
+  sha256           String?    @db.Char(64)
+  isVerified       Boolean    @default(false)
+  isPublic         Boolean    @default(false)
+  uploadedById     String?
+  uploadedBy       AdminUser? @relation("UploadedMedia", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt        DateTime   @default(now())
+  verifiedAt       DateTime?
+  app              App?       @relation("AppApk")
+
+  @@index([uploadedById, createdAt])
+  @@index([isVerified, kind])
+}
+
+model Screenshot {
+  id        String   @id @default(cuid())
+  appId     String
+  app       App      @relation(fields: [appId], references: [id], onDelete: Cascade)
+  url       String   @db.Text
+  alt       String   @db.VarChar(180)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([appId, sortOrder])
+}
+
+model Changelog {
+  id          String   @id @default(cuid())
+  appId       String
+  app         App      @relation(fields: [appId], references: [id], onDelete: Cascade)
+  version     String   @db.VarChar(40)
+  notes       String   @db.Text
+  releasedAt  DateTime @default(now())
+
+  @@index([appId, releasedAt])
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  appId       String
+  app         App      @relation(fields: [appId], references: [id], onDelete: Cascade)
+  displayName String   @default("زائر") @db.VarChar(80)
+  rating      Int
+  comment     String   @db.VarChar(1200)
+  isApproved  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([appId, isApproved, createdAt])
+}
+
+model AdminUser {
+  id                 String         @id @default(cuid())
+  email              String         @unique @db.VarChar(254)
+  passwordHash       String         @db.VarChar(255)
+  totpSecretEncrypted String        @db.Text
+  failedAttempts     Int            @default(0)
+  lockedUntil        DateTime?
+  isActive           Boolean        @default(true)
+  lastLoginAt        DateTime?
+  sessions           AdminSession[]
+  mediaUploads       Media[]        @relation("UploadedMedia")
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+}
+
+model AdminSession {
+  id         String    @id @default(cuid())
+  adminId    String
+  admin      AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @db.Char(64)
+  csrfToken  String    @db.VarChar(128)
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+
+  @@index([adminId, expiresAt])
+  @@index([expiresAt])
+}
+
+model RateLimitBucket {
+  id        String   @id @db.VarChar(220)
+  hits      Int      @default(0)
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([expiresAt])
+}
+
+model SecurityEvent {
+  id         String   @id @default(cuid())
+  eventType  String   @db.VarChar(80)
+  subjectKey String?  @db.VarChar(128)
+  ipHash     String?  @db.Char(64)
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([eventType, createdAt])
+  @@index([ipHash, createdAt])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String   @db.VarChar(100)
+  email     String   @db.VarChar(254)
+  subject   String   @db.VarChar(160)
+  message   String   @db.VarChar(4000)
+  status    String   @default("NEW") @db.VarChar(24)
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+}
